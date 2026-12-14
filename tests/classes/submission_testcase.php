@@ -74,15 +74,16 @@ abstract class submission_testcase extends advanced_testcase {
      * @param assign $assign Assignment receiving the submission
      * @param stdClass $user Submitting student
      * @param int $groupid Group ID, or zero for an individual submission
+     * @param int $filesize File size
      */
-    protected function create_s3_submission(assign $assign, stdClass $user, int $groupid = 0): void {
+    protected function create_s3_submission(assign $assign, stdClass $user, int $groupid = 0, int $filesize = 40000000): void {
         $data = [
             'cmid' => $assign->get_course_module()->id,
             'userid' => $user->id,
             's3' => true,
             'filename' => 'filename.txt',
             'mimetype' => 'plain/text',
-            'filesize' => '40000000',
+            'filesize' => (string) $filesize,
         ];
         if ($groupid) {
             $data['groupid'] = $groupid;

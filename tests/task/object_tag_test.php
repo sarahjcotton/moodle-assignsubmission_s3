@@ -148,12 +148,20 @@ final class object_tag_test extends submission_testcase {
         $this->assertEquals($description, $event->get_description());
     }
 
-    public function test_valid(): void {
+    /**
+     * Test a graded submission is tagged for Glacier.
+     *
+     * @dataProvider valid_provider
+     * @param bool $teamsubmission Whether to use a team submission
+     * @param int $filesize Size of the submitted file in bytes
+     */
+    public function test_valid(bool $teamsubmission, int $filesize): void {
         // Initial setup.
         $this->resetAfterTest();
         $this->setAdminUser();
+        set_config('minimumarchivesize', 128 * 1024, 'assignsubmission_s3');
 
-        $submission = $this->create_graded_submission();
+        $submission = $this->create_graded_submission($teamsubmission, $filesize);
         // Define the mock handler for the task.
         $handler = new MockHandler();
         // Pass the initial permission check.
@@ -184,14 +192,52 @@ final class object_tag_test extends submission_testcase {
     }
 
     /**
+     * Data provider for test_valid.
+     *
+     * @return array
+     */
+    public static function valid_provider(): array {
+        return [
+            'individual submission' => [false, 40000000],
+            'team submission' => [true, 40000000],
+            'file at minimum archive size' => [false, 128 * 1024],
+        ];
+    }
+
+    /**
+     * Test a graded submission smaller than the minimum archive size is left in standard storage.
+     */
+    public function test_below_minimum_size(): void {
+        // Initial setup.
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('minimumarchivesize', 128 * 1024, 'assignsubmission_s3');
+
+        $submission = $this->create_graded_submission(false, 128 * 1024 - 1);
+
+        // The small file should be skipped, so nothing is printed.
+        // If it was picked up by mistake the task would print an error since S3 is not set up here.
+        ob_start();
+        $task = new object_tag();
+        $task->execute();
+        $output = ob_get_clean();
+
+        $this->assertSame('', $output);
+        $record = assignsubmission_s3::get_record(['id' => $submission->id]);
+        $this->assertEquals(assignsubmission_s3::STATUS_REMOTE_STANDARD, $record->get('status'));
+    }
+
+    /**
      * Create a graded submission for testing.
      *
+     * @param bool $teamsubmission Whether to create a team submission
+     * @param int $filesize Size of the submitted file in bytes
      * @return stdClass
      */
-    private function create_graded_submission(): stdClass {
+    private function create_graded_submission(bool $teamsubmission = false, int $filesize = 40000000): stdClass {
         global $DB;
 
-        $fixture = $this->create_submission_fixture();
+        $fixture = $this->create_submission_fixture(['teamsubmission' => (int) $teamsubmission]);
         $course = $fixture->course;
         $user = $fixture->user;
         $this->assign = $fixture->assign;
@@ -202,7 +248,7 @@ final class object_tag_test extends submission_testcase {
         $this->sink = $this->redirectEvents();
 
         // Create a submission to trigger the event.
-        $this->create_s3_submission($this->assign, $user);
+        $this->create_s3_submission($this->assign, $user, $teamsubmission ? $fixture->group->id : 0, $filesize);
 
         // Get the assignment we just created.
         $s3submission = assignsubmission_s3::get_record(['usermodified' => $user->id]);

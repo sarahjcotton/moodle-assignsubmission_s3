@@ -166,7 +166,7 @@ class get_multipart_upload extends external_api {
             ];
         }
 
-        $submission = assign_submission_s3::create_submission($cmid, $filename, $mimetype);
+        $submission = assign_submission_s3::create_submission($cmid, $filename, $mimetype, (int) $filesize);
 
         [$error, $s3urls, $uploadid] = assign_submission_s3::generate_pre_signed($cmid, $submission, $filesize);
 

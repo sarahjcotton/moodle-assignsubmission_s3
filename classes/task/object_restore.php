@@ -117,10 +117,6 @@ class object_restore extends scheduled_task {
             }
         }
 
-        if ($haserrors) {
-            throw new \moodle_exception('error', 'assignsubmission_s3', '', 'One or more objects failed to restore. See task log for details.');
-        }
-
         // Get all restored items: STATUS_REMOTE_RESTORED.
         $restoredobjects = assignsubmission_s3::get_restored();
         // If the expiry date is in the past then reset the status back to glacier and remove the expiry in the table.
@@ -132,6 +128,10 @@ class object_restore extends scheduled_task {
                 ]);
                 $restoredobject->save();
             }
+        }
+
+        if ($haserrors) {
+            throw new \moodle_exception('error:restorefailed', 'assignsubmission_s3');
         }
     }
 }

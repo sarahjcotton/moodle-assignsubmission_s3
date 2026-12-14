@@ -163,3 +163,13 @@ $settings->add(
         new lang_string('setting:maxsize_help', 'assignsubmission_s3'),
     )
 );
+
+$settings->add(
+    new admin_setting_config_size(
+        'assignsubmission_s3/minimumarchivesize',
+        new lang_string('setting:minimumarchivesize', 'assignsubmission_s3'),
+        new lang_string('setting:minimumarchivesize_help', 'assignsubmission_s3'),
+        128,
+        admin_setting_config_size::SIZE_UNIT_KILOBYTE,
+    )
+);
