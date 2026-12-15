@@ -53,7 +53,6 @@ class assignsubmission_s3_generator extends assignsubmission_subplugin_generator
             $cmid,
             $data['filename'],
             $data['mimetype'],
-            (int) $data['filesize'],
         );
         // Simulate the upload completing, which creates (if required) and attaches the assignment submission.
         assign_submission_s3::complete_submission($cmid, $s3submission);

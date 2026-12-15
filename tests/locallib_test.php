@@ -51,6 +51,14 @@ final class locallib_test extends advanced_testcase {
     use mod_assign_test_generator;
 
     /**
+     * Clear the cached assignments, as IDs are reused after each test resets the database.
+     */
+    protected function setUp(): void {
+        parent::setUp();
+        s3_submission::$assignments = [];
+    }
+
+    /**
      * The upload template supports unrestricted and restricted file selection safely.
      */
     public function test_upload_template_attributes(): void {
@@ -161,9 +169,8 @@ final class locallib_test extends advanced_testcase {
         $this->setUser($user);
 
         $cmid = $assign->get_course_module()->id;
-        $kb = admin_setting_config_size::SIZE_UNIT_KILOBYTE;
         $this->assertSame('', submission_file_limit::validate($cmid));
-        assign_submission_s3::create_submission($cmid, 'first.txt', 'text/plain', $kb);
+        assign_submission_s3::create_submission($cmid, 'first.txt', 'text/plain');
 
         // Pending uploads count towards the limit, but don't create an assignment submission.
         $this->assertFalse($assign->get_user_submission($user->id, false));
@@ -176,8 +183,8 @@ final class locallib_test extends advanced_testcase {
         $this->assertCount(0, s3_submission::get_pending_records($cmid, $user->id));
         set_config('maxfiles', 2, 'assignsubmission_s3');
         $this->assertSame('', submission_file_limit::validate($cmid));
-        $first = assign_submission_s3::create_submission($cmid, 'second.txt', 'text/plain', $kb);
-        $second = assign_submission_s3::create_submission($cmid, 'second.txt', 'text/plain', $kb);
+        $first = assign_submission_s3::create_submission($cmid, 'second.txt', 'text/plain');
+        $second = assign_submission_s3::create_submission($cmid, 'second.txt', 'text/plain');
         $this->assertFalse($assign->get_user_submission($user->id, false));
         $this->assertSame(
             get_string('error:maxfiles', 'assignsubmission_s3', 2),
@@ -264,15 +271,14 @@ final class locallib_test extends advanced_testcase {
         $this->getDataGenerator()->enrol_user($other->id, $course->id, 'student');
         $assign = $this->create_instance($course);
         $cmid = $assign->get_course_module()->id;
-        $kb = admin_setting_config_size::SIZE_UNIT_KILOBYTE;
         $contextid = $assign->get_context()->id;
         $plugin = $assign->get_submission_plugin_by_type('s3');
 
         $this->setUser($other);
-        $otherpending = assign_submission_s3::create_submission($cmid, 'other.txt', 'text/plain', $kb);
+        $otherpending = assign_submission_s3::create_submission($cmid, 'other.txt', 'text/plain');
 
         $this->setUser($user);
-        $pending = assign_submission_s3::create_submission($cmid, 'failed.txt', 'text/plain', $kb);
+        $pending = assign_submission_s3::create_submission($cmid, 'failed.txt', 'text/plain');
 
         $this->assertSame(0, $DB->count_records('assign_submission', ['assignment' => $assign->get_instance()->id]));
         $this->assertTrue($pending->is_pending());
@@ -290,7 +296,7 @@ final class locallib_test extends advanced_testcase {
         $this->assertNotFalse(get_file_storage()->get_file_by_id($otherpending->get('fileid')));
 
         // Completing the upload creates the submission.
-        $completed = assign_submission_s3::create_submission($cmid, 'completed.txt', 'text/plain', $kb);
+        $completed = assign_submission_s3::create_submission($cmid, 'completed.txt', 'text/plain');
         $submission = assign_submission_s3::complete_submission($cmid, $completed);
         $completed->read();
         $this->assertFalse($completed->is_pending());
@@ -315,10 +321,9 @@ final class locallib_test extends advanced_testcase {
         $this->getDataGenerator()->create_group_member(['groupid' => $group->id, 'userid' => $user->id]);
         $assign = $this->create_instance($course, ['teamsubmission' => 1]);
         $cmid = $assign->get_course_module()->id;
-        $kb = admin_setting_config_size::SIZE_UNIT_KILOBYTE;
 
         $this->setUser($user);
-        $pending = assign_submission_s3::create_submission($cmid, 'team.txt', 'text/plain', $kb);
+        $pending = assign_submission_s3::create_submission($cmid, 'team.txt', 'text/plain');
         $this->assertFalse($assign->get_group_submission($user->id, 0, false));
 
         $submission = assign_submission_s3::complete_submission($cmid, $pending);

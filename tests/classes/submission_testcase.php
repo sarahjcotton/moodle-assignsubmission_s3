@@ -19,6 +19,7 @@ namespace assignsubmission_s3\tests;
 use advanced_testcase;
 use assign;
 use assignsubmission_s3\event\submission_created;
+use assignsubmission_s3\persistent\assignsubmission_s3;
 use mod_assign_test_generator;
 use phpunit_event_sink;
 use stdClass;
@@ -37,6 +38,14 @@ require_once($CFG->dirroot . '/mod/assign/tests/generator.php');
  */
 abstract class submission_testcase extends advanced_testcase {
     use mod_assign_test_generator;
+
+    /**
+     * Clear the cached assignments, as IDs are reused after each test resets the database.
+     */
+    protected function setUp(): void {
+        parent::setUp();
+        assignsubmission_s3::$assignments = [];
+    }
 
     /**
      * Create an assignment with only S3 submissions enabled and an enrolled student.
@@ -74,16 +83,14 @@ abstract class submission_testcase extends advanced_testcase {
      * @param assign $assign Assignment receiving the submission
      * @param stdClass $user Submitting student
      * @param int $groupid Group ID, or zero for an individual submission
-     * @param int $filesize File size
      */
-    protected function create_s3_submission(assign $assign, stdClass $user, int $groupid = 0, int $filesize = 40000000): void {
+    protected function create_s3_submission(assign $assign, stdClass $user, int $groupid = 0): void {
         $data = [
             'cmid' => $assign->get_course_module()->id,
             'userid' => $user->id,
             's3' => true,
             'filename' => 'filename.txt',
             'mimetype' => 'plain/text',
-            'filesize' => (string) $filesize,
         ];
         if ($groupid) {
             $data['groupid'] = $groupid;

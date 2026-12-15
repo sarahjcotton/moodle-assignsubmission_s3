@@ -83,7 +83,8 @@ class assignsubmission_s3 extends persistent {
             ],
             'filesize' => [
                 'type' => PARAM_INT,
-                'default' => 0,
+                'null' => NULL_ALLOWED,
+                'default' => null,
             ],
             'status' => [
                 'type' => PARAM_INT,
@@ -121,6 +122,7 @@ class assignsubmission_s3 extends persistent {
      * Returns all records modified before the specified time with the status "STATUS_REMOTE_STANDARD".
      *
      * Files smaller than the minimum archive size are left out, as the bucket's lifecycle rule would not move them to Glacier.
+     * Records with no saved size yet are included, so their size can be read from S3.
      *
      * @param int $time
      * @return array
@@ -135,7 +137,7 @@ class assignsubmission_s3 extends persistent {
         $sql = "SELECT s3.*, sub.userid, sub.groupid
                   FROM {" . self::TABLE . "} s3
                   JOIN {assign_submission} sub ON sub.id = s3.submission
-                 WHERE s3.timemodified < ? AND s3.status = ? AND s3.filesize >= ?";
+                 WHERE s3.timemodified < ? AND s3.status = ? AND (s3.filesize IS NULL OR s3.filesize >= ?)";
         $minimumarchivesize = get_config('assignsubmission_s3', 'minimumarchivesize');
         $records = $DB->get_records_sql($sql, [$time, self::STATUS_REMOTE_STANDARD, $minimumarchivesize]);
 

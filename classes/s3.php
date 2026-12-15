@@ -168,6 +168,25 @@ class s3 {
     }
 
     /**
+     * Get the size of an object.
+     *
+     * @param string $key S3 object key
+     * @return int|null Size in bytes, or null on error
+     */
+    public function get_object_size(string $key): ?int {
+        try {
+            $head = $this->client->headObject([
+                'Bucket' => $this->bucket,
+                'Key' => $key,
+            ]);
+        } catch (S3Exception $e) {
+            $this->trigger_error_event("Get object size failed: {$e->getMessage()}");
+            return null;
+        }
+        return (int) $head['ContentLength'];
+    }
+
+    /**
      * Return presigned URL for the GetObject request.
      *
      * @param stdClass $object

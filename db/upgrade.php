@@ -47,7 +47,7 @@ function xmldb_assignsubmission_s3_upgrade(int $oldversion): bool {
     if ($oldversion < 2026121100) {
         // Define field filesize to be added to assignsubmission_s3.
         $table = new xmldb_table('assignsubmission_s3');
-        $field = new xmldb_field('filesize', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'fileid');
+        $field = new xmldb_field('filesize', XMLDB_TYPE_INTEGER, '10', null, null, null, null, 'fileid');
 
         // Conditionally launch add field filesize.
         $dbman = $DB->get_manager();
