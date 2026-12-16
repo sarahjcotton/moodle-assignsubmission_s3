@@ -109,10 +109,7 @@ final class object_tag_test extends submission_testcase {
         });
 
         // Set some fake global config to pass the "configured" check.
-        set_config('region', 'fake-region', 'assignsubmission_s3');
-        set_config('bucket', 'fake-bucket', 'assignsubmission_s3');
-        set_config('secret', 'fake-secret', 'assignsubmission_s3');
-        set_config('key', 'fake-key', 'assignsubmission_s3');
+        $this->set_fake_config();
 
         // Execute the task and capture the output, passing the handler.
         ob_start();
@@ -179,10 +176,7 @@ final class object_tag_test extends submission_testcase {
         $handler->append(new Result([]));
 
         // Set some fake global config to pass the "configured" check.
-        set_config('region', 'fake-region', 'assignsubmission_s3');
-        set_config('bucket', 'fake-bucket', 'assignsubmission_s3');
-        set_config('secret', 'fake-secret', 'assignsubmission_s3');
-        set_config('key', 'fake-key', 'assignsubmission_s3');
+        $this->set_fake_config();
 
         // Excute the task and capture the output, passing the handler.
         ob_start();
@@ -235,10 +229,7 @@ final class object_tag_test extends submission_testcase {
         $handler->append(new Result(['ContentLength' => $filesize]));
 
         // Set some fake global config to pass the "configured" check.
-        set_config('region', 'fake-region', 'assignsubmission_s3');
-        set_config('bucket', 'fake-bucket', 'assignsubmission_s3');
-        set_config('secret', 'fake-secret', 'assignsubmission_s3');
-        set_config('key', 'fake-key', 'assignsubmission_s3');
+        $this->set_fake_config();
 
         // Execute the task and capture the output, passing the handler.
         ob_start();
@@ -307,10 +298,7 @@ final class object_tag_test extends submission_testcase {
         $handler->append(new Result([]));
 
         // Set some fake global config to pass the "configured" check.
-        set_config('region', 'fake-region', 'assignsubmission_s3');
-        set_config('bucket', 'fake-bucket', 'assignsubmission_s3');
-        set_config('secret', 'fake-secret', 'assignsubmission_s3');
-        set_config('key', 'fake-key', 'assignsubmission_s3');
+        $this->set_fake_config();
 
         // Execute the task and capture the output, passing the handler.
         ob_start();
@@ -348,10 +336,7 @@ final class object_tag_test extends submission_testcase {
         });
 
         // Set some fake global config to pass the "configured" check.
-        set_config('region', 'fake-region', 'assignsubmission_s3');
-        set_config('bucket', 'fake-bucket', 'assignsubmission_s3');
-        set_config('secret', 'fake-secret', 'assignsubmission_s3');
-        set_config('key', 'fake-key', 'assignsubmission_s3');
+        $this->set_fake_config();
 
         // Execute the task and capture the output, passing the handler.
         ob_start();
@@ -405,5 +390,15 @@ final class object_tag_test extends submission_testcase {
         $this->mark_submission($teacher, $this->assign, $user, 100.0);
 
         return $submission;
+    }
+
+    /**
+     * Set fake plugin config to pass the "configured" check.
+     */
+    private function set_fake_config(): void {
+        set_config('region', 'fake-region', 'assignsubmission_s3');
+        set_config('bucket', 'fake-bucket', 'assignsubmission_s3');
+        set_config('secret', 'fake-secret', 'assignsubmission_s3');
+        set_config('key', 'fake-key', 'assignsubmission_s3');
     }
 }
