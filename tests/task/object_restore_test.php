@@ -82,13 +82,15 @@ final class object_restore_test extends submission_testcase {
         // Create a "requested" submission.
         $this->create_graded_submission(assignsubmission_s3::STATUS_REMOTE_REQUESTED);
 
-        // Execute the task and capture the output.
-        ob_start();
+        // Execute the task and check the output. Missing config is an error, so the task is expected to throw.
+        $this->expectOutputString("Permission check failed: Region/Bucket/KeyID/Secret not defined in config.\n");
         $task = new object_restore();
-        $task->execute();
-        $output = ob_get_clean();
-
-        $this->assertEquals("Permission check failed: Region/Bucket/KeyID/Secret not defined in config.\n", $output);
+        try {
+            $task->execute();
+            $this->fail();
+        } catch (\moodle_exception $e) {
+            $this->assertEquals('error:restorefailed', $e->errorcode);
+        }
 
         $triggeredevents = $this->eventsink->get_events();
 
@@ -131,13 +133,15 @@ final class object_restore_test extends submission_testcase {
         set_config('secret', 'fake-secret', 'assignsubmission_s3');
         set_config('key', 'fake-key', 'assignsubmission_s3');
 
-        // Execute the task and capture the output, passing the handler.
-        ob_start();
+        // Execute the task and check the output, passing the handler. S3 errors are expected to make the task throw.
+        $this->expectOutputString("Permission check failed: The specified bucket does not exist\n");
         $task = new object_restore();
-        $task->execute($handler);
-        $output = ob_get_clean();
-
-        $this->assertEquals("Permission check failed: The specified bucket does not exist\n", $output);
+        try {
+            $task->execute($handler);
+            $this->fail();
+        } catch (\moodle_exception $e) {
+            $this->assertEquals('error:restorefailed', $e->errorcode);
+        }
 
         $triggeredevents = $this->eventsink->get_events();
 
@@ -170,12 +174,12 @@ final class object_restore_test extends submission_testcase {
 
         // Define the mock handler for the task.
         $handler = new MockHandler();
-        // Return a empty result to pass permission check.
+        // Return an empty result to pass permission check.
         $handler->append(new Result([]));
-        // Return a empty result for restoreObject request accepted.
+        // Return an archived object with no restore requested yet.
+        $handler->append(new Result(['StorageClass' => 'GLACIER']));
+        // Return an empty result for restoreObject request accepted.
         $handler->append(new Result([]));
-        // Return restore header ongoing.
-        $handler->append(new Result(['Restore' => 'ongoing-request="true"']));
 
         // Set some fake global config to pass the "configured" check.
         set_config('region', 'fake-region', 'assignsubmission_s3');
@@ -207,6 +211,7 @@ final class object_restore_test extends submission_testcase {
         // Return restore header complete with expiry date a week from now to pass valid checks.
         $expirydate = date('D, d M Y', time() + WEEKSECS) . ' 00:00:00 GMT';
         $handler->append(new Result([
+            'StorageClass' => 'GLACIER',
             'Restore' => 'ongoing-request="false", expiry-date="' . $expirydate . '"',
             'Expires' => $expirydate,
         ]));

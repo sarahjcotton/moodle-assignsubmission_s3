@@ -51,6 +51,14 @@ final class locallib_test extends advanced_testcase {
     use mod_assign_test_generator;
 
     /**
+     * Clear the cached assignments, as IDs are reused after each test resets the database.
+     */
+    protected function setUp(): void {
+        parent::setUp();
+        s3_submission::$assignments = [];
+    }
+
+    /**
      * The upload template supports unrestricted and restricted file selection safely.
      */
     public function test_upload_template_attributes(): void {

@@ -26,6 +26,7 @@ require_once($CFG->dirroot . '/mod/assign/locallib.php');
 use assign;
 use assign_submission_s3;
 use assignsubmission_s3\s3;
+use cm_info;
 use context_module;
 use core\persistent;
 use core\uuid;
@@ -80,6 +81,11 @@ class assignsubmission_s3 extends persistent {
                 'null' => NULL_ALLOWED,
                 'default' => null,
             ],
+            'filesize' => [
+                'type' => PARAM_INT,
+                'null' => NULL_ALLOWED,
+                'default' => null,
+            ],
             'status' => [
                 'type' => PARAM_INT,
                 'default' => self::STATUS_LOCAL,
@@ -115,6 +121,9 @@ class assignsubmission_s3 extends persistent {
     /**
      * Returns all records modified before the specified time with the status "STATUS_REMOTE_STANDARD".
      *
+     * Files smaller than the minimum archive size are left out, as the bucket's lifecycle rule would not move them to Glacier.
+     * Records with no saved size yet are included, so their size can be read from S3.
+     *
      * @param int $time
      * @return array
      */
@@ -124,24 +133,51 @@ class assignsubmission_s3 extends persistent {
         $return = [];
         $cms = [];
 
-        // Get all standard records since, joining assign_submission to get the actual submitter userid.
-        $sql = "SELECT s3.*, sub.userid
+        // Get all standard records since, joining assign_submission to get the submitter userid or team groupid.
+        $sql = "SELECT s3.*, sub.userid, sub.groupid
                   FROM {" . self::TABLE . "} s3
                   JOIN {assign_submission} sub ON sub.id = s3.submission
-                 WHERE s3.timemodified < ? AND s3.status = ?";
-        $records = $DB->get_records_sql($sql, [$time, self::STATUS_REMOTE_STANDARD]);
+                 WHERE s3.timemodified < ? AND s3.status = ? AND (s3.filesize IS NULL OR s3.filesize >= ?)";
+        $minimumarchivesize = get_config('assignsubmission_s3', 'minimumarchivesize');
+        $records = $DB->get_records_sql($sql, [$time, self::STATUS_REMOTE_STANDARD, $minimumarchivesize]);
 
         foreach ($records as $record) {
             if (!isset($cms[$record->assignment])) {
                 [, $cm] = get_course_and_cm_from_cmid($record->assignment);
                 $cms[$record->assignment] = $cm;
             }
-            if (grade_is_user_graded_in_activity($cms[$record->assignment], $record->userid)) {
-                $return[] = new static(0, $record);
+            $s3record = new static(0, $record);
+            if (self::is_submission_graded($s3record, $cms[$record->assignment], (int) $record->userid, (int) $record->groupid)) {
+                $return[] = $s3record;
             }
         }
 
         return $return;
+    }
+
+    /**
+     * Whether the submission a record belongs to has a final grade.
+     *
+     * Team submissions are stored with userid 0, so they count as graded once any active member
+     * of the submission's group has a final grade.
+     *
+     * @param self $s3record The S3 record
+     * @param cm_info $cm The assignment's course module
+     * @param int $userid The submission's user ID, or 0 for a team submission
+     * @param int $groupid The team submission's group ID, or 0 for the default group
+     * @return bool
+     */
+    private static function is_submission_graded(self $s3record, cm_info $cm, int $userid, int $groupid): bool {
+        if ($userid) {
+            return grade_is_user_graded_in_activity($cm, $userid);
+        }
+        $members = $s3record->get_assign()->get_submission_group_members($groupid, true, true);
+        foreach ($members as $member) {
+            if (grade_is_user_graded_in_activity($cm, $member->id)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

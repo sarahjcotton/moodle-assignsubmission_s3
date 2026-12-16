@@ -570,7 +570,11 @@ class assign_submission_s3 extends assign_submission_plugin {
      * @param string $mimetype
      * @return assignsubmission_s3
      */
-    public static function create_submission(int $assignmentid, string $filename, string $mimetype): assignsubmission_s3 {
+    public static function create_submission(
+        int $assignmentid,
+        string $filename,
+        string $mimetype,
+    ): assignsubmission_s3 {
         $context = context_module::instance($assignmentid);
 
         $fs = get_file_storage();

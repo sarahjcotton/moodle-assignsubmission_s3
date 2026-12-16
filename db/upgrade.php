@@ -30,6 +30,8 @@
  * @return bool
  */
 function xmldb_assignsubmission_s3_upgrade(int $oldversion): bool {
+    global $DB;
+
     if ($oldversion < 2026100802) {
         assignsubmission_s3_upgrade_add_fileid();
         assignsubmission_s3_upgrade_map_fileids();
@@ -40,6 +42,21 @@ function xmldb_assignsubmission_s3_upgrade(int $oldversion): bool {
     if ($oldversion < 2026100803) {
         assignsubmission_s3_upgrade_rename_forceglobal();
         upgrade_plugin_savepoint(true, 2026100803, 'assignsubmission', 's3');
+    }
+
+    if ($oldversion < 2026121100) {
+        // Define field filesize to be added to assignsubmission_s3.
+        $table = new xmldb_table('assignsubmission_s3');
+        $field = new xmldb_field('filesize', XMLDB_TYPE_INTEGER, '10', null, null, null, null, 'fileid');
+
+        // Conditionally launch add field filesize.
+        $dbman = $DB->get_manager();
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        // S3 savepoint reached.
+        upgrade_plugin_savepoint(true, 2026121100, 'assignsubmission', 's3');
     }
 
     return true;

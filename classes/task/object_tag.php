@@ -52,6 +52,7 @@ class object_tag extends scheduled_task {
         $time = new DateTime('90 days ago');
 
         $tag = get_config('assignsubmission_s3', 'glaciertag');
+        $minimumarchivesize = get_config('assignsubmission_s3', 'minimumarchivesize');
 
         /** @var assignsubmission_s3[] $records */
         $records = assignsubmission_s3::get_standard_graded_records_before($time->getTimestamp());
@@ -62,6 +63,19 @@ class object_tag extends scheduled_task {
             if ($s3->has_error()) {
                 mtrace("Unable to process tag for {$assignment->get_course_module()->id} due to: {$s3->get_error()}");
                 continue;
+            }
+            // The size is read from S3 the first time a record is due for tagging.
+            if ($record->get('filesize') === null) {
+                $record->set('filesize', $s3->get_object_size($record->get('uuid')));
+                if ($s3->has_error()) {
+                    mtrace("Unable to process tag for {$assignment->get_course_module()->id} due to: {$s3->get_error()}");
+                    continue;
+                }
+                if ($record->get('filesize') < $minimumarchivesize) {
+                    // Too small to be archived: save the size so it is not looked up again.
+                    $record->save();
+                    continue;
+                }
             }
             // Add the tag and check for errors.
             $s3->add_tag($tag, $record->get('uuid'));

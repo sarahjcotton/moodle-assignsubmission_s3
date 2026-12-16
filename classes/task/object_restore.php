@@ -108,17 +108,13 @@ class object_restore extends scheduled_task {
                     $message->contexturl = $url->out(false);
                     $message->contexturlname = $assign->get_course_module()->get_name();
                     foreach ($requests as $request) {
-                        $message->userto = core_user::get_user($request->get('requester'));
+                        $message->userto = $request->get('requester');
                         message_send($message);
                     }
                 } else {
                     mtrace("Object: {$requestedobject->get('uuid')} restore in progress");
                 }
             }
-        }
-
-        if ($haserrors) {
-            throw new \moodle_exception('error', 'assignsubmission_s3', '', 'One or more objects failed to restore. See task log for details.');
         }
 
         // Get all restored items: STATUS_REMOTE_RESTORED.
@@ -132,6 +128,10 @@ class object_restore extends scheduled_task {
                 ]);
                 $restoredobject->save();
             }
+        }
+
+        if ($haserrors) {
+            throw new \moodle_exception('error:restorefailed', 'assignsubmission_s3');
         }
     }
 }

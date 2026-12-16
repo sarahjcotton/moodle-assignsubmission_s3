@@ -42,6 +42,7 @@ class backup_assignsubmission_s3_subplugin extends backup_subplugin {
             null,
             [
                 'submission',
+                'filesize',
                 'status',
                 'location',
                 'expiry',

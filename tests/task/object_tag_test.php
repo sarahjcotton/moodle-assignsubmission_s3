@@ -109,10 +109,7 @@ final class object_tag_test extends submission_testcase {
         });
 
         // Set some fake global config to pass the "configured" check.
-        set_config('region', 'fake-region', 'assignsubmission_s3');
-        set_config('bucket', 'fake-bucket', 'assignsubmission_s3');
-        set_config('secret', 'fake-secret', 'assignsubmission_s3');
-        set_config('key', 'fake-key', 'assignsubmission_s3');
+        $this->set_fake_config();
 
         // Execute the task and capture the output, passing the handler.
         ob_start();
@@ -148,12 +145,144 @@ final class object_tag_test extends submission_testcase {
         $this->assertEquals($description, $event->get_description());
     }
 
-    public function test_valid(): void {
+    /**
+     * Test a graded submission is tagged for Glacier.
+     *
+     * @dataProvider valid_provider
+     * @param bool $teamsubmission Whether to use a team submission
+     * @param int $filesize Size of the object in S3, in bytes
+     */
+    public function test_valid(bool $teamsubmission, int $filesize): void {
         // Initial setup.
         $this->resetAfterTest();
         $this->setAdminUser();
+        set_config('minimumarchivesize', 128 * 1024, 'assignsubmission_s3');
+
+        $submission = $this->create_graded_submission($teamsubmission);
+        // Define the mock handler for the task.
+        $handler = new MockHandler();
+        // Pass the initial permission check.
+        $handler->append(
+            new Result([
+                'ObjectURL' => 'https://test-object-url',
+                '@metadata' => [
+                    'statusCode' => 200,
+                ],
+            ]),
+        );
+        // Return the object size.
+        $handler->append(new Result(['ContentLength' => $filesize]));
+        // Return a 200 for the valid object tagging.
+        $handler->append(new Result([]));
+
+        // Set some fake global config to pass the "configured" check.
+        $this->set_fake_config();
+
+        // Excute the task and capture the output, passing the handler.
+        ob_start();
+        $task = new object_tag();
+        $task->execute($handler);
+        $output = ob_get_clean();
+
+        $this->assertEquals("Object: {$submission->uuid} tagged successfully\n", $output);
+
+        $record = assignsubmission_s3::get_record(['id' => $submission->id]);
+        $this->assertEquals($filesize, $record->get('filesize'));
+    }
+
+    /**
+     * Data provider for test_valid.
+     *
+     * @return array
+     */
+    public static function valid_provider(): array {
+        return [
+            'individual submission' => [false, 40000000],
+            'team submission' => [true, 40000000],
+            'file at minimum archive size' => [false, 128 * 1024],
+        ];
+    }
+
+    /**
+     * Test a graded submission smaller than the minimum archive size is left in standard storage.
+     */
+    public function test_below_minimum_size(): void {
+        // Initial setup.
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('minimumarchivesize', 128 * 1024, 'assignsubmission_s3');
+        $filesize = 128 * 1024 - 1;
 
         $submission = $this->create_graded_submission();
+        // Define the mock handler for the task.
+        $handler = new MockHandler();
+        // Pass the initial permission check.
+        $handler->append(
+            new Result([
+                'ObjectURL' => 'https://test-object-url',
+                '@metadata' => [
+                    'statusCode' => 200,
+                ],
+            ]),
+        );
+        // Return the object size.
+        $handler->append(new Result(['ContentLength' => $filesize]));
+
+        // Set some fake global config to pass the "configured" check.
+        $this->set_fake_config();
+
+        // Execute the task and capture the output, passing the handler.
+        ob_start();
+        $task = new object_tag();
+        $task->execute($handler);
+        $output = ob_get_clean();
+
+        // The small file is not tagged, so nothing is printed.
+        $this->assertSame('', $output);
+        $record = assignsubmission_s3::get_record(['id' => $submission->id]);
+        $this->assertEquals(assignsubmission_s3::STATUS_REMOTE_STANDARD, $record->get('status'));
+        $this->assertEquals($filesize, $record->get('filesize'));
+    }
+
+    /**
+     * Test a submission whose saved size is below the minimum is not picked up again.
+     */
+    public function test_saved_size_below_minimum(): void {
+        global $DB;
+
+        // Initial setup.
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('minimumarchivesize', 128 * 1024, 'assignsubmission_s3');
+
+        $submission = $this->create_graded_submission();
+        $DB->set_field(assignsubmission_s3::TABLE, 'filesize', 128 * 1024 - 1, ['id' => $submission->id]);
+
+        // The small file should be skipped, so nothing is printed.
+        // If it was picked up by mistake the task would print an error since S3 is not set up here.
+        ob_start();
+        $task = new object_tag();
+        $task->execute();
+        $output = ob_get_clean();
+
+        $this->assertSame('', $output);
+        $record = assignsubmission_s3::get_record(['id' => $submission->id]);
+        $this->assertEquals(assignsubmission_s3::STATUS_REMOTE_STANDARD, $record->get('status'));
+    }
+
+    /**
+     * Test a file of exactly the minimum archive size is tagged.
+     */
+    public function test_saved_size_at_minimum(): void {
+        global $DB;
+
+        // Initial setup.
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('minimumarchivesize', 128 * 1024, 'assignsubmission_s3');
+
+        $submission = $this->create_graded_submission();
+        $DB->set_field(assignsubmission_s3::TABLE, 'filesize', 128 * 1024, ['id' => $submission->id]);
         // Define the mock handler for the task.
         $handler = new MockHandler();
         // Pass the initial permission check.
@@ -169,12 +298,9 @@ final class object_tag_test extends submission_testcase {
         $handler->append(new Result([]));
 
         // Set some fake global config to pass the "configured" check.
-        set_config('region', 'fake-region', 'assignsubmission_s3');
-        set_config('bucket', 'fake-bucket', 'assignsubmission_s3');
-        set_config('secret', 'fake-secret', 'assignsubmission_s3');
-        set_config('key', 'fake-key', 'assignsubmission_s3');
+        $this->set_fake_config();
 
-        // Excute the task and capture the output, passing the handler.
+        // Execute the task and capture the output, passing the handler.
         ob_start();
         $task = new object_tag();
         $task->execute($handler);
@@ -184,14 +310,61 @@ final class object_tag_test extends submission_testcase {
     }
 
     /**
+     * Test a failed size lookup leaves the submission unchanged.
+     */
+    public function test_object_size_issue(): void {
+        // Initial setup.
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('minimumarchivesize', 128 * 1024, 'assignsubmission_s3');
+
+        $submission = $this->create_graded_submission();
+        // Define the mock handler for the task.
+        $handler = new MockHandler();
+        // Pass the initial permission check.
+        $handler->append(
+            new Result([
+                'ObjectURL' => 'https://test-object-url',
+                '@metadata' => [
+                    'statusCode' => 200,
+                ],
+            ]),
+        );
+        // Fail the object size lookup.
+        $handler->append(function (CommandInterface $cmd) {
+            return new S3Exception('Not Found', $cmd);
+        });
+
+        // Set some fake global config to pass the "configured" check.
+        $this->set_fake_config();
+
+        // Execute the task and capture the output, passing the handler.
+        ob_start();
+        $task = new object_tag();
+        $task->execute($handler);
+        $output = ob_get_clean();
+
+        $this->assertEquals(
+            "Unable to process tag for " .
+            $this->assign->get_course_module()->id .
+            " due to: Get object size failed: Not Found\n",
+            $output,
+        );
+        $record = assignsubmission_s3::get_record(['id' => $submission->id]);
+        $this->assertEquals(assignsubmission_s3::STATUS_REMOTE_STANDARD, $record->get('status'));
+        $this->assertNull($record->get('filesize'));
+    }
+
+    /**
      * Create a graded submission for testing.
      *
+     * @param bool $teamsubmission Whether to create a team submission
      * @return stdClass
      */
-    private function create_graded_submission(): stdClass {
+    private function create_graded_submission(bool $teamsubmission = false): stdClass {
         global $DB;
 
-        $fixture = $this->create_submission_fixture();
+        $fixture = $this->create_submission_fixture(['teamsubmission' => (int) $teamsubmission]);
         $course = $fixture->course;
         $user = $fixture->user;
         $this->assign = $fixture->assign;
@@ -202,7 +375,7 @@ final class object_tag_test extends submission_testcase {
         $this->sink = $this->redirectEvents();
 
         // Create a submission to trigger the event.
-        $this->create_s3_submission($this->assign, $user);
+        $this->create_s3_submission($this->assign, $user, $teamsubmission ? $fixture->group->id : 0);
 
         // Get the assignment we just created.
         $s3submission = assignsubmission_s3::get_record(['usermodified' => $user->id]);
@@ -217,5 +390,15 @@ final class object_tag_test extends submission_testcase {
         $this->mark_submission($teacher, $this->assign, $user, 100.0);
 
         return $submission;
+    }
+
+    /**
+     * Set fake plugin config to pass the "configured" check.
+     */
+    private function set_fake_config(): void {
+        set_config('region', 'fake-region', 'assignsubmission_s3');
+        set_config('bucket', 'fake-bucket', 'assignsubmission_s3');
+        set_config('secret', 'fake-secret', 'assignsubmission_s3');
+        set_config('key', 'fake-key', 'assignsubmission_s3');
     }
 }
